@@ -174,7 +174,6 @@ const recordPaymentSchema = z.object({
     })
   ).optional().default('كاش'),
   collection_branch_id: z.number({ invalid_type_error: 'معرف فرع التحصيل يجب أن يكون رقماً' }).int().positive('معرف فرع التحصيل يجب أن يكون رقماً موجباً').optional().nullable(),
-  notes: z.string().max(500, 'الملاحظة طويلة جداً').optional().nullable(),
 });
 
 const dailySummarySchema = z.object({

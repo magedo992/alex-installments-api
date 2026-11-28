@@ -52,7 +52,7 @@ function createSaleController(saleService) {
   async function recordPayment(req, res) {
     try {
       const saleId = req.params.id;
-      const { amount, payment_date, payment_method, collection_branch_id, notes } = req.body || {};
+      const { amount, payment_date, payment_method, collection_branch_id } = req.body || {};
 
       const result = await saleService.recordPayment({
         user: req.user,
@@ -61,7 +61,6 @@ function createSaleController(saleService) {
         paymentDate: payment_date,
         paymentMethod: payment_method,
         collectionBranchId: collection_branch_id,
-        notes,
       });
 
       return res.status(201).json({

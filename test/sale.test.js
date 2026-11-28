@@ -254,7 +254,6 @@ test('POST /api/sales/:id/payments records payment with payment_method and updat
               payment_date: params[3],
               payment_method: params[4],
               collection_branch_id: params[5],
-              notes: params[6],
               created_at: new Date().toISOString(),
             },
           ],
@@ -298,7 +297,6 @@ test('POST /api/sales/:id/payments records payment with payment_method and updat
         amount: 1000,
         payment_date: '2026-11-24',
         payment_method: 'فودافون كاش',
-        notes: 'القسط الأخير فودافون كاش',
       }),
     });
 
@@ -310,6 +308,7 @@ test('POST /api/sales/:id/payments records payment with payment_method and updat
     assert.equal(body.data.payment.payment_method, 'فودافون كاش');
     assert.equal(body.data.payment.collection_branch_id, 1);
     assert.equal(body.data.payment.collection_branch_name, 'ريتاج');
+    assert.equal(body.data.payment.notes, undefined);
     assert.equal(body.data.summary.required_installments_total, 5000);
     assert.equal(body.data.summary.total_paid, 5000);
     assert.equal(body.data.summary.remaining_balance, 0);
@@ -1141,6 +1140,7 @@ test('GET /api/sales/daily-summary calculates cash, vodafone_cash, and by_branch
           rows: [{
             total_amount: '2500.00',
             payments_count: 3,
+            customers_count: 2,
             cash_total: '1500.00',
             cash_count: 2,
             vodafone_cash_total: '1000.00',
@@ -1152,25 +1152,41 @@ test('GET /api/sales/daily-summary calculates cash, vodafone_cash, and by_branch
         rows: [
           {
             id: 1,
+            receipt_number: 1,
             sale_id: 50,
             invoice_number: 'A116',
+            item_details: 'ثلاجة شارب 16 قدم',
             collection_branch_id: 2,
             collection_branch_name: 'الإصلاح',
             sale_branch_id: 2,
             sale_branch_name: 'الإصلاح',
+            customer_id: 10,
+            customer_code: 'C00010',
+            customer_name: 'أحمد محمود',
             amount: '1000.00',
+            paid_amount: '1000.00',
+            expected_amount: '1500.00',
+            overdue_amount: '500.00',
             payment_method: 'فودافون كاش',
             payment_date: '2026-11-27',
           },
           {
             id: 2,
+            receipt_number: 2,
             sale_id: 51,
             invoice_number: 'A117',
+            item_details: 'غسالة توشيبا 10 كيلو',
             collection_branch_id: 2,
             collection_branch_name: 'الإصلاح',
             sale_branch_id: 1,
             sale_branch_name: 'ريتاج',
+            customer_id: 11,
+            customer_code: 'C00011',
+            customer_name: 'محمد علي',
             amount: '1500.00',
+            paid_amount: '1500.00',
+            expected_amount: '1500.00',
+            overdue_amount: '0.00',
             payment_method: 'كاش',
             payment_date: '2026-11-27',
           },
@@ -1193,6 +1209,7 @@ test('GET /api/sales/daily-summary calculates cash, vodafone_cash, and by_branch
     assert.equal(body.success, true);
     assert.equal(body.date, '2026-11-27');
     assert.equal(body.branch_id, 2);
+    assert.equal(body.customers_count, 2);
     assert.deepEqual(capturedParams, ['2026-11-27', 2]);
     assert.match(capturedWhereSql, /COALESCE\(p\.collection_branch_id, s\.branch_id\) = \$2/);
     assert.equal(body.summary.total_amount, 2500);
@@ -1206,6 +1223,18 @@ test('GET /api/sales/daily-summary calculates cash, vodafone_cash, and by_branch
     assert.equal(body.by_branch[0].cash.total, 1500);
     assert.equal(body.by_branch[0].vodafone_cash.total, 1000);
     assert.equal(body.payments.length, 2);
+    assert.equal(body.payments[0].receipt_number, 1);
+    assert.equal(body.payments[0].customer_code, 'C00010');
+    assert.equal(body.payments[0].item_details, 'ثلاجة شارب 16 قدم');
+    assert.equal(body.payments[0].paid_amount, 1000);
+    assert.equal(body.payments[0].expected_amount, 1500);
+    assert.equal(body.payments[0].overdue_amount, 500);
+    assert.equal(body.payments[1].receipt_number, 2);
+    assert.equal(body.payments[1].customer_code, 'C00011');
+    assert.equal(body.payments[1].item_details, 'غسالة توشيبا 10 كيلو');
+    assert.equal(body.payments[1].paid_amount, 1500);
+    assert.equal(body.payments[1].expected_amount, 1500);
+    assert.equal(body.payments[1].overdue_amount, 0);
   } finally {
     server.close();
   }

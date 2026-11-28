@@ -1042,11 +1042,6 @@ const swaggerDocument = {
                     description: 'معرف فرع التحصيل (يُحدد تلقائياً من فرع الموظف، أو يمرره الأدمن/المحاسب لحساب يومية كل فرع)',
                     example: 2,
                   },
-                  notes: {
-                    type: 'string',
-                    description: 'ملاحظات حول الدفعة أو طريقة التحصيل',
-                    example: 'سداد قسط شهر ديسمبر كاش بالفرع',
-                  },
                 },
               },
             },
@@ -1070,7 +1065,6 @@ const swaggerDocument = {
                       payment_method: 'فودافون كاش',
                       collection_branch_id: 2,
                       collection_branch_name: 'الإصلاح',
-                      notes: 'سداد قسط شهر ديسمبر',
                       created_at: '2026-12-01T10:00:00.000Z',
                     },
                     summary: {
@@ -1197,6 +1191,7 @@ const swaggerDocument = {
                   success: true,
                   date: '2026-11-27',
                   branch_id: 2,
+                  customers_count: 2,
                   summary: {
                     total_amount: 2500,
                     payments_count: 2,
@@ -1216,18 +1211,23 @@ const swaggerDocument = {
                   payments: [
                     {
                       id: 99,
+                      receipt_number: 99,
                       sale_id: 50,
                       invoice_number: 'A116',
+                      item_details: 'ثلاجة شارب 16 قدم',
                       collection_branch_id: 2,
                       collection_branch_name: 'الإصلاح',
                       sale_branch_id: 2,
                       sale_branch_name: 'الإصلاح',
                       customer_id: 10,
+                      customer_code: 'C00010',
                       customer_name: 'أحمد محمود',
                       amount: '1000.00',
+                      paid_amount: 1000,
+                      expected_amount: 1500,
+                      overdue_amount: 500,
                       payment_method: 'فودافون كاش',
                       payment_date: '2026-11-27',
-                      notes: null,
                       created_at: '2026-11-27T12:00:00.000Z',
                     },
                   ],
@@ -1463,8 +1463,8 @@ const swaggerDocument = {
     '/api/sales/{id}/notes': {
       post: {
         tags: ['Sales'],
-        summary: 'تسجيل ملاحظة متابعة أو اتصال هاتفي للفاتورة',
-        description: 'يقوم بتسجيل نتيجة المكالمة أو المتابعة الميدانية وربطها بالمستخدم الحالي req.user.id وجدولة تاريخ المتابعة القادم follow_up_date.',
+        summary: 'إضافة ملاحظة للفاتورة (Add Note to Invoice)',
+        description: 'يقوم بتسجيل ملاحظة متابعة أو اتصال هاتفي على الفاتورة وربطها بالمستخدم الحالي req.user.id وجدولة تاريخ المتابعة القادم follow_up_date.',
         security: [
           {
             bearerAuth: [],
