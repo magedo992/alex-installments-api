@@ -6,5 +6,12 @@ node_modules/
 .neon/
 *.xlsx
 *.xlsm
+!assets/templates/eslah-template.xlsm
 outputs/
 docs/
+.gitignore
+PROJECT_STATUS.md
+AGENTS.md
+*.md
+!README.md
+
