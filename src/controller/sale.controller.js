@@ -51,13 +51,14 @@ function createSaleController(saleService) {
 
   async function recordPayment(req, res) {
     try {
-      const saleId = req.params.id;
-      const { amount, payment_date, payment_method, collection_branch_id } = req.body || {};
+      const { amount, receipt_number, payment_date, payment_method, collection_branch_id, invoice_number } = req.body || {};
+      const saleId = req.params.id ?? invoice_number;
 
       const result = await saleService.recordPayment({
         user: req.user,
         saleId,
         amount,
+        receiptNumber: receipt_number,
         paymentDate: payment_date,
         paymentMethod: payment_method,
         collectionBranchId: collection_branch_id,
@@ -72,7 +73,7 @@ function createSaleController(saleService) {
       console.error('[SaleController] Payment error:', error);
       const isForbidden = error.statusCode === 403 || error.message.includes('غير مصرح لك');
       const isNotFound = error.message.includes('غير موجودة');
-      const isClientError = isNotFound || isForbidden || error.message.includes('غير صالح') || error.message.includes('أكبر من صفر');
+      const isClientError = isNotFound || isForbidden || error.message.includes('غير صالح') || error.message.includes('أكبر من صفر') || error.message.includes('إلزامي');
 
       const status = isForbidden ? 403 : isNotFound ? 404 : isClientError ? 400 : 500;
       return res.status(status).json({

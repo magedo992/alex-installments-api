@@ -9,6 +9,7 @@ const {
   saleDetailsParamsSchema,
   saleByInvoiceParamsSchema,
   recordPaymentSchema,
+  recordPaymentByInvoiceSchema,
   updateSaleStatusSchema,
   dailySummarySchema,
   monthlySummarySchema,
@@ -26,6 +27,7 @@ function createSaleRoutes(pool, protect) {
 
   router.get('/', protect, validate(searchSalesSchema, 'query'), controller.search);
   router.post('/', protect, validate(createSaleSchema), controller.create);
+  router.post('/payments', protect, validate(recordPaymentByInvoiceSchema), controller.recordPayment);
   router.post('/:id/payments', protect, validate(recordPaymentSchema), controller.recordPayment);
   router.patch('/:id/status', protect, restrictTo('admin', 'follow_up'), validate(updateSaleStatusSchema), controller.updateStatus);
   router.get('/daily-summary', protect, validate(dailySummarySchema, 'query'), controller.getDailySummary);

@@ -10,7 +10,7 @@ const REQUIRED_COLUMNS = {
   guarantors: 'id sale_id name created_at',
   phone_numbers: 'id customer_id guarantor_id phone is_primary label created_at',
   sales: 'id invoice_number branch_id customer_id address_id item_details cash_price down_payment monthly_installment installments_count discount_amount total_amount delivery_date first_installment_date due_day collection_type status created_at updated_at',
-  payments: 'id sale_id amount payment_month payment_date payment_method collection_branch_id notes created_at',
+  payments: 'id sale_id amount receipt_number payment_month payment_date payment_method collection_branch_id notes created_at',
   sale_notes: 'id sale_id created_by_user_id note_type content follow_up_date created_at',
   sale_balances: 'sale_id invoice_number branch_id customer_id address_id item_details cash_price down_payment monthly_installment installments_count discount_amount total_amount delivery_date first_installment_date due_day collection_type status created_at updated_at total_paid required_installments_total due_installments remaining_amount due_amount overdue_amount',
 };

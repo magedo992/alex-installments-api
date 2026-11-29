@@ -9,7 +9,7 @@ const {
 } = require('./sale.helpers');
 
 function createSalePaymentService(pool) {
-  async function recordPayment({ user, saleId, amount, paymentDate, paymentMethod = 'كاش', collectionBranchId = null }) {
+  async function recordPayment({ user, saleId, amount, receiptNumber, paymentDate, paymentMethod = 'كاش', collectionBranchId = null }) {
     const rawIdentifier = toAsciiDigits(String(saleId ?? '')).trim();
     if (!rawIdentifier || (/^-?\d+$/.test(rawIdentifier) && Number(rawIdentifier) <= 0)) {
       throw new Error('معرف الفاتورة (saleId) غير صالح');
@@ -18,6 +18,13 @@ function createSalePaymentService(pool) {
     const amountNum = Number(amount);
     if (isNaN(amountNum) || amountNum <= 0) {
       throw new Error('قيمة الدفعة (amount) يجب أن تكون أكبر من صفر');
+    }
+
+    const cleanReceiptNumber = receiptNumber !== undefined && receiptNumber !== null
+      ? toAsciiDigits(String(receiptNumber)).trim()
+      : '';
+    if (!cleanReceiptNumber) {
+      throw new Error('رقم الوصل (receipt_number) إلزامي');
     }
 
     const normalizedMethod = String(paymentMethod || 'كاش').trim() === 'فودافون_كاش'
@@ -61,10 +68,10 @@ function createSalePaymentService(pool) {
       const requiredInstallmentsTotal = Math.max(0, (monthlyInstallment * installmentsCount) - discountAmount);
 
       const payRes = await client.query(
-        `INSERT INTO payments (sale_id, amount, payment_month, payment_date, payment_method, collection_branch_id, created_at)
-         VALUES ($1, $2, $3, $4, $5, $6, NOW())
-         RETURNING id, sale_id, amount, payment_month, payment_date, payment_method, collection_branch_id, created_at`,
-        [actualSaleId, amountNum, paymentMonth, effectiveDate, normalizedMethod, effectiveCollectionBranchId]
+        `INSERT INTO payments (sale_id, amount, receipt_number, payment_month, payment_date, payment_method, collection_branch_id, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
+         RETURNING id, sale_id, amount, receipt_number, payment_month, payment_date, payment_method, collection_branch_id, created_at`,
+        [actualSaleId, amountNum, cleanReceiptNumber, paymentMonth, effectiveDate, normalizedMethod, effectiveCollectionBranchId]
       );
       const payment = payRes.rows[0];
       const branchRes = await client.query('SELECT name FROM branches WHERE id = $1', [effectiveCollectionBranchId]);
@@ -159,7 +166,7 @@ function createSalePaymentService(pool) {
     const listSql = `
       SELECT
         p.id,
-        p.id AS receipt_number,
+        p.receipt_number,
         p.sale_id,
         s.invoice_number,
         s.item_details,
@@ -213,7 +220,7 @@ function createSalePaymentService(pool) {
 
       return {
         ...p,
-        receipt_number: p.receipt_number ?? p.id,
+        receipt_number: p.receipt_number ?? null,
         customer_code: p.customer_code ?? null,
         item_details: p.item_details ?? null,
         paid_amount: paidAmount,

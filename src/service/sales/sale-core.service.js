@@ -82,7 +82,7 @@ function createSaleCoreService(pool) {
         ), '[]'::json) AS guarantors,
         COALESCE((
           SELECT json_agg(json_build_object(
-            'id', p.id, 'sale_id', p.sale_id, 'amount', p.amount,
+            'id', p.id, 'receipt_number', p.receipt_number, 'sale_id', p.sale_id, 'amount', p.amount,
             'payment_month', p.payment_month, 'payment_date', p.payment_date,
             'payment_method', p.payment_method,
             'collection_branch_id', COALESCE(p.collection_branch_id, s.branch_id),
@@ -119,6 +119,9 @@ function createSaleCoreService(pool) {
       ...sale,
       // Preserve the singular shape used by createSale without losing legacy guarantors.
       guarantor: sale.guarantors[0] ?? null,
+      receipt_numbers: (sale.payments || [])
+        .map((payment) => payment.receipt_number)
+        .filter((value) => typeof value === 'string' && value.trim().length > 0),
     };
   }
 

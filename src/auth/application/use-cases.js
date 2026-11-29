@@ -1,7 +1,14 @@
-const { AuthError, registrationInput, loginInput, isDeviceId } = require('../domain/input');
+const { AuthError, registrationInput, loginInput, isDeviceId, validUsername, emailAddress } = require('../domain/input');
 
-function publicUser({ id, username, email, role, branchId, branch_id }) {
-  return { id, username, email, role, branch_id: branchId ?? branch_id ?? null };
+function publicUser({ id, username, email, role, branchId, branch_id, arabicName, arabic_name }) {
+  return {
+    id,
+    username,
+    email,
+    role,
+    arabic_name: arabicName ?? arabic_name ?? null,
+    branch_id: branchId ?? branch_id ?? null,
+  };
 }
 
 function createAuthUseCases({ users, passwords, tokens, branches }) {
@@ -75,10 +82,72 @@ function createAuthUseCases({ users, passwords, tokens, branches }) {
     }
     return {
       ...claims,
+      username: session.username ?? claims.username,
+      email: session.email ?? claims.email,
       role: session.role,
+      arabic_name: Object.hasOwn(session, 'arabicName')
+        ? session.arabicName
+        : (Object.hasOwn(session, 'arabic_name') ? session.arabic_name : (claims.arabic_name ?? null)),
       branch_id: session.branchId ?? session.branch_id ?? null,
       branchId: session.branchId ?? session.branch_id ?? null,
     };
+  }
+
+  async function updateUser(id, input) {
+    if (!users.findById || !users.updateUser) {
+      throw new Error('User updates are unavailable');
+    }
+    const current = await users.findById(id);
+    if (!current) throw new AuthError('USER_NOT_FOUND', 'المستخدم غير موجود');
+
+    const changes = {};
+    if (Object.hasOwn(input, 'username')) changes.username = validUsername(input.username);
+    if (Object.hasOwn(input, 'email')) changes.email = emailAddress(input.email);
+    if (Object.hasOwn(input, 'role')) changes.role = input.role;
+    if (Object.hasOwn(input, 'branchId')) changes.branchId = input.branchId;
+    if (Object.hasOwn(input, 'deviceId')) {
+      if (input.deviceId !== null && !isDeviceId(input.deviceId)) {
+        throw new AuthError('INVALID_INPUT', 'بصمة الجهاز غير صالحة', 'device_id');
+      }
+      changes.deviceId = input.deviceId;
+    }
+
+    const role = changes.role ?? current.role;
+    const branchId = Object.hasOwn(changes, 'branchId') ? changes.branchId : (current.branchId ?? current.branch_id ?? null);
+    if (role === 'employee' && branchId == null) {
+      throw new AuthError('INVALID_INPUT', 'حقل الفرع (branch_id) إلزامي لموظف الفرع', 'branch_id');
+    }
+    if (branchId != null) {
+      const checkBranch = branches?.exists || users.branchExists;
+      if (checkBranch && !(await checkBranch(branchId))) {
+        throw new AuthError('INVALID_INPUT', 'الفرع المحدد غير موجود', 'branch_id');
+      }
+    }
+
+    const user = await users.updateUser(id, changes);
+    if (!user) throw new AuthError('USER_NOT_FOUND', 'المستخدم غير موجود');
+    return publicUser(user);
+  }
+
+  async function updateArabicName(id, arabicName) {
+    if (!users.updateArabicName) throw new Error('Arabic user names are unavailable');
+    const user = await users.updateArabicName(id, arabicName);
+    if (!user) throw new AuthError('USER_NOT_FOUND', 'المستخدم غير موجود');
+    return publicUser(user);
+  }
+
+  async function deleteUser(id, actorId) {
+    if (!users.findById || !users.deleteUser) {
+      throw new Error('User deletion is unavailable');
+    }
+    const current = await users.findById(id);
+    if (!current) throw new AuthError('USER_NOT_FOUND', 'المستخدم غير موجود');
+    if (String(id) === String(actorId)) {
+      throw new AuthError('SELF_DELETE', 'لا يمكن حذف حساب الأدمن المستخدم حالياً');
+    }
+    const deleted = await users.deleteUser(id);
+    if (!deleted) throw new AuthError('USER_NOT_FOUND', 'المستخدم غير موجود');
+    return { id: deleted.id ?? id };
   }
 
   async function listUsers() {
@@ -91,7 +160,7 @@ function createAuthUseCases({ users, passwords, tokens, branches }) {
     return users.listBranches();
   }
 
-  return { register, login, authenticate, listUsers, listBranches };
+  return { register, login, authenticate, listUsers, listBranches, updateUser, updateArabicName, deleteUser };
 }
 
 module.exports = { createAuthUseCases };

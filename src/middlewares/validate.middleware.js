@@ -88,6 +88,26 @@ const registerUserSchema = z.object({
   }
 );
 
+const userIdParamsSchema = z.object({
+  id: z.string().uuid('معرف المستخدم غير صالح'),
+});
+
+const updateUserSchema = z.object({
+  username: z.string().min(1, 'اسم المستخدم إلزامي').max(100, 'اسم المستخدم طويل جداً').trim().optional(),
+  email: z.string().email('أدخل بريداً إلكترونياً صالحاً').max(254).trim().optional(),
+  role: z.enum(['admin', 'employee', 'accountant', 'follow_up']).optional(),
+  branch_id: z.number().int().positive('معرف الفرع يجب أن يكون رقماً موجباً').optional().nullable(),
+  device_id: z.string().trim().min(1, 'بصمة الجهاز غير صالحة').max(256)
+    .refine((value) => !/[\s,\p{Cc}]/u.test(value), 'بصمة الجهاز يجب ألا تحتوي على مسافات أو فواصل')
+    .optional().nullable(),
+}).strict().refine((data) => Object.keys(data).length > 0, {
+  message: 'أرسل حقلاً واحداً على الأقل للتعديل',
+});
+
+const updateArabicNameSchema = z.object({
+  arabic_name: z.string().trim().min(1, 'الاسم العربي مطلوب').max(150, 'الاسم العربي طويل جداً').nullable(),
+}).strict();
+
 const createCustomerSchema = z.object({
   branch_id: z.number({ invalid_type_error: 'معرف الفرع يجب أن يكون رقماً' }).int().positive('معرف الفرع يجب أن يكون رقماً موجباً').optional(),
   name: z.string({ required_error: 'اسم العميل إلزامي' }).min(2, 'اسم العميل يجب أن لا يقل عن حرفين').max(150, 'اسم العميل طويل جداً').trim(),
@@ -166,6 +186,12 @@ const updateSaleStatusSchema = z.object({
 
 const recordPaymentSchema = z.object({
   amount: z.number({ required_error: 'قيمة الدفعة إلزامية' }).positive('قيمة الدفعة يجب أن تكون أكبر من صفر'),
+  receipt_number: z.preprocess(
+    (v) => (v === undefined || v === null ? v : toAsciiDigits(String(v)).trim()),
+    z.string({ required_error: 'رقم الوصل (receipt_number) إلزامي' })
+      .min(1, 'رقم الوصل (receipt_number) إلزامي')
+      .max(100, 'رقم الوصل طويل جداً')
+  ),
   payment_date: z.string().regex(dateRegex, 'صيغة تاريخ الدفع يجب أن تكون YYYY-MM-DD').optional(),
   payment_method: z.preprocess(
     normalizePaymentMethodInput,
@@ -174,6 +200,15 @@ const recordPaymentSchema = z.object({
     })
   ).optional().default('كاش'),
   collection_branch_id: z.number({ invalid_type_error: 'معرف فرع التحصيل يجب أن يكون رقماً' }).int().positive('معرف فرع التحصيل يجب أن يكون رقماً موجباً').optional().nullable(),
+});
+
+const recordPaymentByInvoiceSchema = recordPaymentSchema.extend({
+  invoice_number: z.preprocess(
+    (v) => (v === undefined || v === null ? v : toAsciiDigits(String(v)).trim()),
+    z.string({ required_error: 'رقم الفاتورة (invoice_number) إلزامي' })
+      .min(1, 'رقم الفاتورة (invoice_number) إلزامي')
+      .max(50, 'رقم الفاتورة طويل جداً')
+  ),
 });
 
 const dailySummarySchema = z.object({
@@ -236,6 +271,9 @@ const addNoteSchema = z.object({
 module.exports = {
   validate,
   registerUserSchema,
+  userIdParamsSchema,
+  updateUserSchema,
+  updateArabicNameSchema,
   createCustomerSchema,
   searchCustomerSchema,
   createSaleSchema,
@@ -243,6 +281,7 @@ module.exports = {
   saleDetailsParamsSchema,
   saleByInvoiceParamsSchema,
   recordPaymentSchema,
+  recordPaymentByInvoiceSchema,
   updateSaleStatusSchema,
   dailySummarySchema,
   monthlySummarySchema,

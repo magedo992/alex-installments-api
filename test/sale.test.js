@@ -250,10 +250,11 @@ test('POST /api/sales/:id/payments records payment with payment_method and updat
               id: 99,
               sale_id: params[0],
               amount: params[1],
-              payment_month: params[2],
-              payment_date: params[3],
-              payment_method: params[4],
-              collection_branch_id: params[5],
+              receipt_number: params[2],
+              payment_month: params[3],
+              payment_date: params[4],
+              payment_method: params[5],
+              collection_branch_id: params[6],
               created_at: new Date().toISOString(),
             },
           ],
@@ -295,6 +296,7 @@ test('POST /api/sales/:id/payments records payment with payment_method and updat
       },
       body: JSON.stringify({
         amount: 1000,
+        receipt_number: '24069',
         payment_date: '2026-11-24',
         payment_method: 'فودافون كاش',
       }),
@@ -304,6 +306,7 @@ test('POST /api/sales/:id/payments records payment with payment_method and updat
     const body = await res.json();
     assert.equal(body.success, true);
     assert.equal(body.data.payment.amount, 1000);
+    assert.equal(body.data.payment.receipt_number, '24069');
     assert.equal(body.data.payment.payment_month, '2026-11-01');
     assert.equal(body.data.payment.payment_method, 'فودافون كاش');
     assert.equal(body.data.payment.collection_branch_id, 1);
@@ -524,9 +527,20 @@ test('Validation middleware rejects invalid Egyptian phone, negative amounts, an
         authorization: `Bearer ${validToken}`,
         'x-device-id': deviceId,
       },
-      body: JSON.stringify({ amount: 0 }),
+      body: JSON.stringify({ amount: 0, receipt_number: '100' }),
     });
     assert.equal(resZeroPay.status, 400);
+
+    const resMissingReceipt = await fetch(`http://127.0.0.1:${port}/api/sales/1/payments`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${validToken}`,
+        'x-device-id': deviceId,
+      },
+      body: JSON.stringify({ amount: 500 }),
+    });
+    assert.equal(resMissingReceipt.status, 400);
   } finally {
     server.close();
   }
@@ -589,7 +603,7 @@ test('Branch scoping strictly blocks cross-branch payments and notes with 403 Fo
         authorization: `Bearer ${validToken}`,
         'x-device-id': deviceId,
       },
-      body: JSON.stringify({ amount: 500 }),
+      body: JSON.stringify({ amount: 500, receipt_number: '9001' }),
     });
     assert.equal(resPay.status, 403);
     const payBody = await resPay.json();
@@ -707,7 +721,7 @@ test('GET /api/sales searches by invoice_number and POST /api/sales/:id/payments
         authorization: `Bearer ${validToken}`,
         'x-device-id': deviceId,
       },
-      body: JSON.stringify({ amount: 1000, payment_date: '2026-11-25' }),
+      body: JSON.stringify({ amount: 1000, receipt_number: '9002', payment_date: '2026-11-25' }),
     });
     assert.equal(payRes.status, 201);
     const payBody = await payRes.json();
@@ -1112,6 +1126,132 @@ test('PATCH /api/sales/:id/status allows only admin and follow_up, normalizes م
   }
 });
 
+test('POST /api/sales/payments accepts manual invoice_number in body and GET /api/sales/by-invoice returns receipt_numbers', async () => {
+  const { auth, validToken, deviceId } = createAuthFixture({ role: 'employee', branchId: 2 });
+
+  const fakeClient = {
+    async query(sql, params) {
+      if (sql.includes('FROM sales WHERE LOWER(invoice_number)')) {
+        return {
+          rows: [
+            {
+              id: 50,
+              invoice_number: 'A244',
+              branch_id: 2,
+              monthly_installment: 510,
+              installments_count: 12,
+              discount_amount: 0,
+              status: 'حالي',
+            },
+          ],
+        };
+      }
+      if (sql.includes('INSERT INTO payments')) {
+        return {
+          rows: [
+            {
+              id: 301,
+              sale_id: params[0],
+              amount: params[1],
+              receipt_number: params[2],
+              payment_month: params[3],
+              payment_date: params[4],
+              payment_method: params[5],
+              collection_branch_id: params[6],
+              created_at: new Date().toISOString(),
+            },
+          ],
+        };
+      }
+      if (sql.includes('SELECT name FROM branches')) {
+        return { rows: [{ name: 'الاصلاح' }] };
+      }
+      if (sql.includes('SELECT COALESCE(SUM(amount), 0) AS total_paid')) {
+        return { rows: [{ total_paid: 510 }] };
+      }
+      return { rows: [] };
+    },
+    release() {},
+  };
+
+  const poolMock = {
+    async connect() {
+      return fakeClient;
+    },
+    async query(sql) {
+      if (sql.includes('FROM sales s')) {
+        return {
+          rows: [
+            {
+              id: 50,
+              invoice_number: 'A244',
+              branch_id: 2,
+              guarantors: [],
+              notes: [],
+              payments: [
+                { id: 300, receipt_number: '13502', amount: '510.00', payment_date: '2026-10-01' },
+                { id: 301, receipt_number: '24069', amount: '510.00', payment_date: '2026-11-01' },
+              ],
+            },
+          ],
+        };
+      }
+      return { rows: [] };
+    },
+  };
+
+  const app = createTestApp(poolMock, auth);
+  const server = app.listen(0);
+  const port = server.address().port;
+
+  try {
+    const missingInvRes = await fetch(`http://127.0.0.1:${port}/api/sales/payments`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${validToken}`,
+        'x-device-id': deviceId,
+      },
+      body: JSON.stringify({ amount: 510, receipt_number: '24069' }),
+    });
+    assert.equal(missingInvRes.status, 400);
+
+    const payRes = await fetch(`http://127.0.0.1:${port}/api/sales/payments`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${validToken}`,
+        'x-device-id': deviceId,
+      },
+      body: JSON.stringify({
+        invoice_number: 'A244',
+        amount: 510,
+        receipt_number: '24069',
+        payment_date: '2026-11-29',
+      }),
+    });
+    assert.equal(payRes.status, 201);
+    const payBody = await payRes.json();
+    assert.equal(payBody.success, true);
+    assert.equal(payBody.data.payment.receipt_number, '24069');
+    assert.equal(payBody.data.summary.invoice_number, 'A244');
+
+    const detailsRes = await fetch(`http://127.0.0.1:${port}/api/sales/by-invoice/A244`, {
+      headers: {
+        authorization: `Bearer ${validToken}`,
+        'x-device-id': deviceId,
+      },
+    });
+    assert.equal(detailsRes.status, 200);
+    const detailsBody = await detailsRes.json();
+    assert.equal(detailsBody.success, true);
+    assert.deepEqual(detailsBody.data.receipt_numbers, ['13502', '24069']);
+    assert.equal(detailsBody.data.payments[1].receipt_number, '24069');
+  } finally {
+    server.close();
+  }
+});
+
 test('GET /api/sales/daily-summary calculates cash, vodafone_cash, and by_branch totals scoped by collection branch', async () => {
   const { auth, validToken, deviceId } = createAuthFixture({ role: 'employee', branchId: 2 });
 
@@ -1365,5 +1505,131 @@ test('GET /api/sales/monthly-summary returns all branches, branches_count, and g
     assert.equal(res.status, 403);
   } finally {
     followServer.close();
+  }
+});
+
+test('POST /api/sales/payments accepts manual invoice_number in body and GET /api/sales/by-invoice returns receipt_numbers', async () => {
+  const { auth, validToken, deviceId } = createAuthFixture({ role: 'employee', branchId: 2 });
+
+  const fakeClient = {
+    async query(sql, params) {
+      if (sql.includes('FROM sales WHERE LOWER(invoice_number)')) {
+        return {
+          rows: [
+            {
+              id: 50,
+              invoice_number: 'A244',
+              branch_id: 2,
+              monthly_installment: 510,
+              installments_count: 12,
+              discount_amount: 0,
+              status: 'حالي',
+            },
+          ],
+        };
+      }
+      if (sql.includes('INSERT INTO payments')) {
+        return {
+          rows: [
+            {
+              id: 301,
+              sale_id: params[0],
+              amount: params[1],
+              receipt_number: params[2],
+              payment_month: params[3],
+              payment_date: params[4],
+              payment_method: params[5],
+              collection_branch_id: params[6],
+              created_at: new Date().toISOString(),
+            },
+          ],
+        };
+      }
+      if (sql.includes('SELECT name FROM branches')) {
+        return { rows: [{ name: 'الاصلاح' }] };
+      }
+      if (sql.includes('SELECT COALESCE(SUM(amount), 0) AS total_paid')) {
+        return { rows: [{ total_paid: 510 }] };
+      }
+      return { rows: [] };
+    },
+    release() {},
+  };
+
+  const poolMock = {
+    async connect() {
+      return fakeClient;
+    },
+    async query(sql) {
+      if (sql.includes('FROM sales s')) {
+        return {
+          rows: [
+            {
+              id: 50,
+              invoice_number: 'A244',
+              branch_id: 2,
+              guarantors: [],
+              notes: [],
+              payments: [
+                { id: 300, receipt_number: '13502', amount: '510.00', payment_date: '2026-10-01' },
+                { id: 301, receipt_number: '24069', amount: '510.00', payment_date: '2026-11-01' },
+              ],
+            },
+          ],
+        };
+      }
+      return { rows: [] };
+    },
+  };
+
+  const app = createTestApp(poolMock, auth);
+  const server = app.listen(0);
+  const port = server.address().port;
+
+  try {
+    const missingInvRes = await fetch(`http://127.0.0.1:${port}/api/sales/payments`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${validToken}`,
+        'x-device-id': deviceId,
+      },
+      body: JSON.stringify({ amount: 510, receipt_number: '24069' }),
+    });
+    assert.equal(missingInvRes.status, 400);
+
+    const payRes = await fetch(`http://127.0.0.1:${port}/api/sales/payments`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${validToken}`,
+        'x-device-id': deviceId,
+      },
+      body: JSON.stringify({
+        invoice_number: 'A244',
+        amount: 510,
+        receipt_number: '24069',
+        payment_date: '2026-11-29',
+      }),
+    });
+    assert.equal(payRes.status, 201);
+    const payBody = await payRes.json();
+    assert.equal(payBody.success, true);
+    assert.equal(payBody.data.payment.receipt_number, '24069');
+    assert.equal(payBody.data.summary.invoice_number, 'A244');
+
+    const detailsRes = await fetch(`http://127.0.0.1:${port}/api/sales/by-invoice/A244`, {
+      headers: {
+        authorization: `Bearer ${validToken}`,
+        'x-device-id': deviceId,
+      },
+    });
+    assert.equal(detailsRes.status, 200);
+    const detailsBody = await detailsRes.json();
+    assert.equal(detailsBody.success, true);
+    assert.deepEqual(detailsBody.data.receipt_numbers, ['13502', '24069']);
+    assert.equal(detailsBody.data.payments[1].receipt_number, '24069');
+  } finally {
+    server.close();
   }
 });

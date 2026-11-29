@@ -60,4 +60,4 @@ function loginInput({ username, email, identifier, password, deviceId }) {
   return { loginId, username: loginId, password, deviceId: deviceId ?? null };
 }
 
-module.exports = { AuthError, limits, registrationInput, loginInput, isDeviceId };
+module.exports = { AuthError, limits, registrationInput, loginInput, isDeviceId, validUsername, emailAddress };

@@ -154,7 +154,7 @@ test('invoice-number search returns the same summary as q and its sale_id opens 
     const response = await fetch(`${baseUrl}/${expectedBody.data[0].sale_id}`, { headers });
     assert.equal(response.status, 200);
     const body = await response.json();
-    assert.deepEqual(body.data, { ...details, guarantor: details.guarantors[0] });
+    assert.deepEqual(body.data, { ...details, guarantor: details.guarantors[0], receipt_numbers: [] });
     assert.equal(body.pagination, undefined);
     assert.deepEqual(pool.calls.at(-1).params, [50, 2]);
     assert.match(pool.calls.at(-1).sql, /s\.\*/);

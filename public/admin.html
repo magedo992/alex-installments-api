@@ -9,9 +9,10 @@
 <body>
   <main class="container">
     <header class="page-header">
-      <div>
+      <div class="brand-block">
+        <span class="eyebrow">Alex Project · Admin Console</span>
         <h1>لوحة تحكم الأدمن</h1>
-        <p class="subtitle">تسجيل دخول المسؤول وإضافة مستخدمي النظام</p>
+        <p class="subtitle">إدارة حسابات المستخدمين وتحديث بياناتهم من مكان واحد</p>
       </div>
       <div id="session-bar" class="session-bar" hidden>
         <span id="admin-badge" class="admin-badge"></span>
@@ -206,29 +207,89 @@
         </form>
       </section>
 
-      <section class="card" aria-labelledby="users-list-heading">
+      <section class="card users-card" aria-labelledby="users-list-heading">
         <div class="section-header-row">
-          <h2 id="users-list-heading">المستخدمون الحاليون</h2>
-          <button type="button" id="refresh-users-btn" class="btn btn-secondary">تحديث القائمة</button>
+          <div class="section-title-group">
+            <span class="section-kicker">إدارة الوصول</span>
+            <h2 id="users-list-heading">المستخدمون الحاليون</h2>
+            <p id="users-summary" class="section-desc">جارٍ تحميل قائمة الحسابات...</p>
+          </div>
+          <button type="button" id="refresh-users-btn" class="btn btn-secondary refresh-btn"><span aria-hidden="true">↻</span> تحديث القائمة</button>
         </div>
         <div class="table-wrap">
           <table>
+            <caption class="visually-hidden">قائمة حسابات المستخدمين وصلاحياتهم وإجراءات إدارتهم</caption>
             <thead>
               <tr>
                 <th>اسم المستخدم</th>
+                <th>الاسم العربي</th>
                 <th>البريد الإلكتروني</th>
                 <th>الصلاحية</th>
                 <th>رقم الفرع</th>
                 <th>بصمة الجهاز</th>
+                <th class="actions-heading">إجراء</th>
               </tr>
             </thead>
             <tbody id="users-tbody">
               <tr>
-                <td colspan="5" class="empty-cell">جارٍ التحميل...</td>
+                <td colspan="7" class="empty-cell">جارٍ التحميل...</td>
               </tr>
             </tbody>
           </table>
         </div>
+      </section>
+
+      <section id="edit-user-section" class="card" aria-labelledby="edit-user-heading" hidden>
+        <div class="section-header-row">
+          <div>
+            <h2 id="edit-user-heading">تعديل بيانات المستخدم</h2>
+            <p id="edit-user-identity" class="section-desc edit-identity"></p>
+          </div>
+          <button type="button" id="cancel-edit-user" class="btn btn-secondary">إلغاء</button>
+        </div>
+
+        <form id="edit-user-form" novalidate>
+          <div class="grid-2">
+            <div class="field">
+              <label for="edit-username">اسم المستخدم</label>
+              <input id="edit-username" name="username" type="text" maxlength="100" autocomplete="off" required>
+            </div>
+            <div class="field">
+              <label for="edit-email">البريد الإلكتروني</label>
+              <input id="edit-email" name="email" type="email" maxlength="254" autocomplete="off" required>
+            </div>
+            <div class="field">
+              <label for="edit-arabic-name">الاسم العربي</label>
+              <input id="edit-arabic-name" name="arabic_name" type="text" maxlength="150" autocomplete="off" dir="auto">
+              <label class="checkbox-label"><input id="edit-clear-arabic-name" type="checkbox"> مسح الاسم العربي</label>
+            </div>
+            <div class="field">
+              <label for="edit-role">الصلاحية</label>
+              <select id="edit-role" name="role" required>
+                <option value="employee">موظف فرع (employee)</option>
+                <option value="follow_up">موظف متابعات (follow_up)</option>
+                <option value="accountant">محاسب عام (accountant)</option>
+                <option value="admin">مدير نظام (admin)</option>
+              </select>
+            </div>
+            <div class="field" id="edit-branch-field">
+              <label for="edit-branch-select">الفرع</label>
+              <select id="edit-branch-select" name="branch_id">
+                <option value="">بدون فرع</option>
+              </select>
+              <input id="edit-branch-input" type="number" min="1" step="1" inputmode="numeric" placeholder="أدخل رقم الفرع" hidden>
+              <span class="hint">الفرع مطلوب لموظف الفرع، ويمكن تركه فارغاً للأدوار الأخرى.</span>
+            </div>
+            <div class="field">
+              <label for="edit-device-id">بصمة الجهاز</label>
+              <input id="edit-device-id" name="device_id" type="text" maxlength="256" pattern="[^\s,]*" autocomplete="off" spellcheck="false" dir="ltr">
+              <label class="checkbox-label"><input id="edit-clear-device-id" type="checkbox"> مسح بصمة الجهاز وإنهاء الجلسة الحالية للسماح بربطه بجهاز آخر</label>
+            </div>
+          </div>
+          <div class="form-actions">
+            <button type="submit" id="edit-user-submit" class="btn btn-primary">حفظ التعديلات</button>
+          </div>
+        </form>
       </section>
     </div>
   </main>

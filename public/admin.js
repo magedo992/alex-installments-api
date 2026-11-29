@@ -21,8 +21,25 @@
   const deviceInput = document.getElementById('new-device-id');
   const refreshUsersBtn = document.getElementById('refresh-users-btn');
   const usersTbody = document.getElementById('users-tbody');
+  const usersSummary = document.getElementById('users-summary');
+  const editUserSection = document.getElementById('edit-user-section');
+  const editUserForm = document.getElementById('edit-user-form');
+  const editUserSubmit = document.getElementById('edit-user-submit');
+  const cancelEditUserBtn = document.getElementById('cancel-edit-user');
+  const editUserIdentity = document.getElementById('edit-user-identity');
+  const editRoleSelect = document.getElementById('edit-role');
+  const editBranchField = document.getElementById('edit-branch-field');
+  const editBranchSelect = document.getElementById('edit-branch-select');
+  const editBranchInput = document.getElementById('edit-branch-input');
+  const editArabicName = document.getElementById('edit-arabic-name');
+  const clearArabicName = document.getElementById('edit-clear-arabic-name');
+  const editDeviceId = document.getElementById('edit-device-id');
+  const clearDeviceId = document.getElementById('edit-clear-device-id');
 
   let useManualBranch = false;
+  let cachedBranches = [];
+  let cachedUsers = [];
+  let editingUserId = null;
 
   function showStatus(message, type) {
     globalStatus.textContent = message;
@@ -37,6 +54,14 @@
 
   function getToken() {
     return localStorage.getItem(TOKEN_KEY);
+  }
+
+  function getCurrentUser() {
+    try {
+      return JSON.parse(localStorage.getItem(USER_KEY) || 'null');
+    } catch {
+      return null;
+    }
   }
 
   function setSession(token, user) {
@@ -86,11 +111,14 @@
       const { res, data } = await apiFetch('/api/auth/branches');
       if (!res.ok) {
         useManualBranch = true;
+        cachedBranches = [];
+        populateEditBranches();
         syncBranchRequirement();
         return;
       }
 
       const branches = Array.isArray(data.data) ? data.data : [];
+      cachedBranches = branches;
       branchSelect.innerHTML = '';
       const placeholder = document.createElement('option');
       placeholder.value = '';
@@ -108,22 +136,80 @@
           branchSelect.appendChild(opt);
         }
       }
+      populateEditBranches();
       syncBranchRequirement();
     } catch {
       useManualBranch = true;
+      cachedBranches = [];
+      populateEditBranches();
       syncBranchRequirement();
     }
+  }
+
+  function populateEditBranches(selectedId = editBranchSelect.value) {
+    editBranchSelect.innerHTML = '';
+    const placeholder = document.createElement('option');
+    placeholder.value = '';
+    placeholder.textContent = 'بدون فرع';
+    editBranchSelect.appendChild(placeholder);
+    for (const branch of cachedBranches) {
+      const option = document.createElement('option');
+      option.value = String(branch.id);
+      option.textContent = `${branch.name || 'فرع'} (#${branch.id})`;
+      editBranchSelect.appendChild(option);
+    }
+    editBranchSelect.hidden = useManualBranch;
+    editBranchInput.hidden = !useManualBranch;
+    if (selectedId != null && selectedId !== '') {
+      if (useManualBranch) editBranchInput.value = String(selectedId);
+      else editBranchSelect.value = String(selectedId);
+    }
+  }
+
+  function syncEditBranchRequirement() {
+    const required = editRoleSelect.value === 'employee';
+    editBranchField.classList.toggle('required-field', required);
+    editBranchSelect.required = required && !useManualBranch;
+    editBranchInput.required = required && useManualBranch;
+  }
+
+  function closeEditUser() {
+    editingUserId = null;
+    editUserForm.reset();
+    editUserSection.hidden = true;
+  }
+
+  function openEditUser(user) {
+    editingUserId = user.id;
+    document.getElementById('edit-username').value = user.username || '';
+    document.getElementById('edit-email').value = user.email || '';
+    editArabicName.value = user.arabic_name || '';
+    editArabicName.disabled = false;
+    clearArabicName.checked = false;
+    editRoleSelect.value = user.role || 'employee';
+    populateEditBranches(user.branch_id);
+    editBranchInput.value = !useManualBranch && user.branch_id != null ? String(user.branch_id) : '';
+    editDeviceId.value = user.device_id || '';
+    clearDeviceId.checked = false;
+    editDeviceId.disabled = false;
+    clearArabicName.disabled = false;
+    editUserIdentity.textContent = `${user.username} — ${user.email}`;
+    editUserSection.hidden = false;
+    syncEditBranchRequirement();
+    editUserSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    document.getElementById('edit-username').focus({ preventScroll: true });
   }
 
   async function loadUsers() {
     usersTbody.innerHTML = '';
     const loadingRow = document.createElement('tr');
     const loadingCell = document.createElement('td');
-    loadingCell.colSpan = 5;
+    loadingCell.colSpan = 7;
     loadingCell.className = 'empty-cell';
     loadingCell.textContent = 'جارٍ تحميل المستخدمين...';
     loadingRow.appendChild(loadingCell);
     usersTbody.appendChild(loadingRow);
+    usersSummary.textContent = 'جارٍ تحميل قائمة الحسابات...';
 
     try {
       const { res, data } = await apiFetch('/api/auth/users');
@@ -138,12 +224,14 @@
       }
 
       const users = Array.isArray(data.data) ? data.data : [];
+      cachedUsers = users;
       usersTbody.innerHTML = '';
 
       if (users.length === 0) {
+        usersSummary.textContent = 'لا توجد حسابات مستخدمين حتى الآن.';
         const emptyRow = document.createElement('tr');
         const emptyCell = document.createElement('td');
-        emptyCell.colSpan = 5;
+        emptyCell.colSpan = 7;
         emptyCell.className = 'empty-cell';
         emptyCell.textContent = 'لا يوجد مستخدمون مسجلون حالياً.';
         emptyRow.appendChild(emptyCell);
@@ -151,11 +239,16 @@
         return;
       }
 
+      usersSummary.textContent = `${users.length} ${users.length === 1 ? 'حساب' : 'حسابات'} مسجلة في النظام`;
+
       for (const u of users) {
         const tr = document.createElement('tr');
 
         const tdUser = document.createElement('td');
         tdUser.textContent = u.username;
+
+        const tdArabicName = document.createElement('td');
+        tdArabicName.textContent = u.arabic_name || '—';
 
         const tdEmail = document.createElement('td');
         tdEmail.textContent = u.email;
@@ -171,15 +264,43 @@
 
         const tdDevice = document.createElement('td');
         tdDevice.textContent = u.device_id ? String(u.device_id) : '—';
+        tdDevice.dir = 'ltr';
+        tdDevice.className = 'device-cell';
 
-        tr.append(tdUser, tdEmail, tdRole, tdBranch, tdDevice);
+        const tdActions = document.createElement('td');
+        tdActions.className = 'actions-cell';
+        const actionButtons = document.createElement('div');
+        actionButtons.className = 'action-buttons';
+        const editButton = document.createElement('button');
+        editButton.type = 'button';
+        editButton.className = 'btn btn-secondary btn-small';
+        editButton.dataset.editUserId = u.id;
+        editButton.textContent = 'تعديل';
+        editButton.setAttribute('aria-label', `تعديل بيانات ${u.username}`);
+        actionButtons.appendChild(editButton);
+
+        const deleteButton = document.createElement('button');
+        deleteButton.type = 'button';
+        deleteButton.className = 'btn btn-danger btn-small';
+        deleteButton.dataset.deleteUserId = u.id;
+        deleteButton.textContent = 'حذف';
+        deleteButton.setAttribute('aria-label', `حذف المستخدم ${u.username}`);
+        const currentUser = getCurrentUser();
+        if (currentUser && String(currentUser.id) === String(u.id)) {
+          deleteButton.disabled = true;
+          deleteButton.title = 'لا يمكن حذف حساب الأدمن المستخدم حالياً';
+        }
+        actionButtons.appendChild(deleteButton);
+        tdActions.appendChild(actionButtons);
+
+        tr.append(tdUser, tdArabicName, tdEmail, tdRole, tdBranch, tdDevice, tdActions);
         usersTbody.appendChild(tr);
       }
     } catch (err) {
       usersTbody.innerHTML = '';
       const errRow = document.createElement('tr');
       const errCell = document.createElement('td');
-      errCell.colSpan = 5;
+      errCell.colSpan = 7;
       errCell.className = 'empty-cell';
       errCell.textContent = err.message || 'حدث خطأ أثناء تحميل القائمة';
       errRow.appendChild(errCell);
@@ -222,6 +343,167 @@
 
   roleSelect.addEventListener('change', syncBranchRequirement);
   refreshUsersBtn.addEventListener('click', loadUsers);
+  editRoleSelect.addEventListener('change', syncEditBranchRequirement);
+  cancelEditUserBtn.addEventListener('click', closeEditUser);
+  clearArabicName.addEventListener('change', () => {
+    editArabicName.disabled = clearArabicName.checked;
+    if (clearArabicName.checked) {
+      editArabicName.dataset.previousValue = editArabicName.value;
+      editArabicName.value = '';
+    } else {
+      editArabicName.value = editArabicName.dataset.previousValue || '';
+    }
+  });
+  clearDeviceId.addEventListener('change', () => {
+    editDeviceId.disabled = clearDeviceId.checked;
+    if (clearDeviceId.checked) {
+      editDeviceId.dataset.previousValue = editDeviceId.value;
+      editDeviceId.value = '';
+    } else {
+      editDeviceId.value = editDeviceId.dataset.previousValue || '';
+    }
+  });
+  usersTbody.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-edit-user-id]');
+    if (!button) return;
+    const user = cachedUsers.find((entry) => String(entry.id) === button.dataset.editUserId);
+    if (user) openEditUser(user);
+  });
+
+  usersTbody.addEventListener('click', async (event) => {
+    const button = event.target.closest('[data-delete-user-id]');
+    if (!button || button.disabled) return;
+    const user = cachedUsers.find((entry) => String(entry.id) === button.dataset.deleteUserId);
+    if (!user) return;
+    const confirmed = window.confirm(`سيتم حذف المستخدم «${user.username}» نهائياً وإنهاء جلساته الحالية. هل تريد المتابعة؟`);
+    if (!confirmed) return;
+
+    button.disabled = true;
+    clearStatus();
+    try {
+      const { res, data } = await apiFetch(`/api/auth/users/${encodeURIComponent(user.id)}`, { method: 'DELETE' });
+      if (res.status === 401 || res.status === 403) {
+        clearSession();
+        renderView();
+        showStatus('انتهت الجلسة أو ليس لديك صلاحية حذف المستخدمين.', 'error');
+        return;
+      }
+      if (!res.ok) throw new Error(data.message || 'فشل حذف المستخدم');
+      if (editingUserId && String(editingUserId) === String(user.id)) closeEditUser();
+      await loadUsers();
+      showStatus(`تم حذف المستخدم (${user.username}) وإنهاء جلساته بنجاح.`, 'success');
+    } catch (error) {
+      button.disabled = false;
+      showStatus(error.message || 'تعذر حذف المستخدم.', 'error');
+    }
+  });
+
+  usersTbody.addEventListener('click', async (event) => {
+    const button = event.target.closest('[data-delete-user-id]');
+    if (!button || button.disabled) return;
+    const user = cachedUsers.find((entry) => String(entry.id) === button.dataset.deleteUserId);
+    if (!user) return;
+    const confirmed = window.confirm(`سيتم حذف المستخدم «${user.username}» نهائياً وإنهاء جلساته الحالية. هل تريد المتابعة؟`);
+    if (!confirmed) return;
+
+    button.disabled = true;
+    clearStatus();
+    try {
+      const { res, data } = await apiFetch(`/api/auth/users/${encodeURIComponent(user.id)}`, { method: 'DELETE' });
+      if (res.status === 401 || res.status === 403) {
+        clearSession();
+        renderView();
+        showStatus('انتهت الجلسة أو ليس لديك صلاحية حذف المستخدمين.', 'error');
+        return;
+      }
+      if (!res.ok) throw new Error(data.message || 'فشل حذف المستخدم');
+      if (editingUserId && String(editingUserId) === String(user.id)) closeEditUser();
+      await loadUsers();
+      showStatus(`تم حذف المستخدم (${user.username}) وإنهاء جلساته بنجاح.`, 'success');
+    } catch (error) {
+      button.disabled = false;
+      showStatus(error.message || 'تعذر حذف المستخدم.', 'error');
+    }
+  });
+
+  editUserForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    clearStatus();
+    syncEditBranchRequirement();
+    if (!editingUserId || !editUserForm.checkValidity()) {
+      editUserForm.querySelector(':invalid')?.focus();
+      return;
+    }
+
+    const original = cachedUsers.find((user) => String(user.id) === editingUserId);
+    if (!original) {
+      showStatus('تعذر العثور على المستخدم في القائمة. حدّث القائمة وحاول مجدداً.', 'error');
+      return;
+    }
+
+    const branchValue = useManualBranch ? editBranchInput.value.trim() : editBranchSelect.value;
+    const branchId = branchValue ? Number(branchValue) : null;
+    const details = {};
+    const username = document.getElementById('edit-username').value.trim();
+    const email = document.getElementById('edit-email').value.trim();
+    if (username !== original.username) details.username = username;
+    if (email !== original.email) details.email = email;
+    if (editRoleSelect.value !== original.role) details.role = editRoleSelect.value;
+    if ((original.branch_id == null ? null : Number(original.branch_id)) !== branchId) details.branch_id = branchId;
+
+    const deviceId = clearDeviceId.checked ? null : editDeviceId.value.trim();
+    const originalDeviceId = original.device_id || null;
+    if (deviceId !== originalDeviceId) details.device_id = deviceId || null;
+
+    const arabicName = clearArabicName.checked ? null : editArabicName.value.trim();
+    const originalArabicName = original.arabic_name || null;
+    const arabicNameChanged = arabicName !== originalArabicName;
+    if (Object.keys(details).length === 0 && !arabicNameChanged) {
+      showStatus('لم يتم تغيير أي بيانات.', 'success');
+      return;
+    }
+
+    editUserSubmit.disabled = true;
+    let detailsSaved = false;
+    try {
+      if (Object.keys(details).length > 0) {
+        const { res, data } = await apiFetch(`/api/auth/users/${encodeURIComponent(editingUserId)}`, {
+          method: 'PATCH',
+          body: JSON.stringify(details),
+        });
+        if (!res.ok) throw new Error(data.message || 'فشل تعديل بيانات الحساب');
+        detailsSaved = true;
+      }
+
+      if (arabicNameChanged) {
+        const { res, data } = await apiFetch(`/api/auth/users/${encodeURIComponent(editingUserId)}/arabic-name`, {
+          method: 'PATCH',
+          body: JSON.stringify({ arabic_name: arabicName || null }),
+        });
+        if (!res.ok) {
+          if (detailsSaved) {
+            await loadUsers();
+            showStatus(`تم حفظ بيانات الحساب، لكن تعذر حفظ الاسم العربي: ${data.message || 'خطأ غير معروف'}`, 'error');
+            return;
+          }
+          throw new Error(data.message || 'فشل تعديل الاسم العربي');
+        }
+      }
+
+      closeEditUser();
+      await loadUsers();
+      showStatus('تم حفظ تعديلات المستخدم بنجاح.', 'success');
+    } catch (error) {
+      if (detailsSaved && arabicNameChanged) {
+        await loadUsers();
+        showStatus(`تم حفظ بيانات الحساب، لكن تعذر حفظ الاسم العربي: ${error.message || 'تعذر الاتصال بالخادم'}`, 'error');
+      } else {
+        showStatus(error.message || 'تعذر حفظ تعديلات المستخدم.', 'error');
+      }
+    } finally {
+      editUserSubmit.disabled = false;
+    }
+  });
 
   logoutBtn.addEventListener('click', () => {
     clearSession();

@@ -9,6 +9,9 @@ const statusByCode = {
   DEVICE_MISMATCH: 403,
   SESSION_REPLACED: 403,
   LOGIN_CONFLICT: 409,
+  USER_NOT_FOUND: 404,
+  SELF_DELETE: 400,
+  LAST_ADMIN: 400,
 };
 
 function respondToAuthError(res, error) {

@@ -192,6 +192,7 @@ const swaggerDocument = {
                         username: { type: 'string', example: 'ahmed_dev' },
                         email: { type: 'string', example: 'ahmed@example.com' },
                         role: { type: 'string', example: 'employee' },
+                        arabic_name: { type: 'string', nullable: true, example: 'أحمد محمود' },
                         branch_id: { type: 'integer', nullable: true, example: 1 },
                       },
                     },
@@ -299,6 +300,7 @@ const swaggerDocument = {
                         username: { type: 'string', example: 'ahmed_dev' },
                         email: { type: 'string', example: 'ahmed@example.com' },
                         role: { type: 'string', example: 'employee' },
+                        arabic_name: { type: 'string', nullable: true, example: 'أحمد محمود' },
                       },
                     },
                   },
@@ -351,6 +353,7 @@ const swaggerDocument = {
                         username: { type: 'string', example: 'ahmed_dev' },
                         email: { type: 'string', example: 'ahmed@example.com' },
                         role: { type: 'string', example: 'employee' },
+                        arabic_name: { type: 'string', nullable: true, example: 'أحمد محمود' },
                         deviceId: { type: 'string', example: 'device-unique-fingerprint-123' },
                       },
                     },
@@ -372,7 +375,7 @@ const swaggerDocument = {
       get: {
         tags: ['Admin'],
         summary: 'عرض قائمة المستخدمين (خاص بالأدمن فقط)',
-        description: 'استرجاع جميع المستخدمين المسجلين في النظام مع الصلاحيات وأرقام الفروع وبصمة الجهاز.',
+        description: 'استرجاع جميع المستخدمين المسجلين في النظام مع الاسم العربي والصلاحيات وأرقام الفروع وبصمة الجهاز.',
         security: [
           {
             bearerAuth: [],
@@ -388,6 +391,72 @@ const swaggerDocument = {
           403: {
             description: 'ليس لديك صلاحية تنفيذ هذا الإجراء (المستخدم ليس أدمن)',
           },
+        },
+      },
+    },
+    '/api/auth/users/{id}': {
+      patch: {
+        tags: ['Admin'],
+        summary: 'تعديل بيانات حساب مستخدم (خاص بالأدمن فقط)',
+        description: 'تعديل حقل واحد أو أكثر من اسم المستخدم والبريد الإلكتروني والدور والفرع وبصمة الجهاز. لا يقبل كلمة المرور أو حقولاً غير معروفة.',
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: {
+            type: 'object', minProperties: 1, additionalProperties: false,
+            properties: {
+              username: { type: 'string', maxLength: 100, example: 'ahmed_dev' },
+              email: { type: 'string', format: 'email', maxLength: 254, example: 'ahmed@example.com' },
+              role: { type: 'string', enum: ['admin', 'employee', 'accountant', 'follow_up'] },
+              branch_id: { type: 'integer', nullable: true, example: 1 },
+              device_id: { type: 'string', maxLength: limits.deviceId, nullable: true, description: 'إرسال null يمسح بصمة الجهاز وينهي الجلسة الحالية' },
+            },
+          } } },
+        },
+        responses: {
+          200: { description: 'تم تعديل بيانات المستخدم بنجاح، ويشمل الرد arabic_name الحالي' },
+          400: { description: 'بيانات غير صالحة أو البريد/اسم المستخدم مسجل مسبقاً' },
+          401: { description: 'غير مصرح بالدخول' },
+          403: { description: 'ليس لديك صلاحية تنفيذ هذا الإجراء (المستخدم ليس أدمن)' },
+          404: { description: 'المستخدم غير موجود' },
+        },
+      },
+      delete: {
+        tags: ['Admin'],
+        summary: 'حذف مستخدم وإنهاء جلساته (خاص بالأدمن فقط)',
+        description: 'يحذف حساب المستخدم نهائياً، فيصبح أي توكين سابق له غير صالح فوراً. يحافظ النظام على الملاحظات التاريخية ويزيل رابط منشئ الملاحظة فقط. لا يمكن حذف حساب الأدمن الحالي أو آخر أدمن في النظام.',
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+        responses: {
+          200: { description: 'تم حذف المستخدم وإنهاء جلساته' },
+          400: { description: 'محاولة حذف الحساب الحالي أو آخر حساب أدمن' },
+          401: { description: 'غير مصرح بالدخول' },
+          403: { description: 'ليس لديك صلاحية تنفيذ هذا الإجراء (المستخدم ليس أدمن)' },
+          404: { description: 'المستخدم غير موجود' },
+        },
+      },
+    },
+    '/api/auth/users/{id}/arabic-name': {
+      patch: {
+        tags: ['Admin'],
+        summary: 'إضافة أو تعديل الاسم العربي للمستخدم (خاص بالأدمن فقط)',
+        description: 'تحديث الاسم العربي المخصص لحساب المستخدم. إرسال null يمسح الاسم العربي.',
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: {
+            type: 'object', required: ['arabic_name'], additionalProperties: false,
+            properties: { arabic_name: { type: 'string', minLength: 1, maxLength: 150, nullable: true, example: 'أحمد محمود' } },
+          } } },
+        },
+        responses: {
+          200: { description: 'تم تحديث الاسم العربي وإرجاع بيانات المستخدم' },
+          400: { description: 'الاسم العربي غير صالح' },
+          401: { description: 'غير مصرح بالدخول' },
+          403: { description: 'ليس لديك صلاحية تنفيذ هذا الإجراء (المستخدم ليس أدمن)' },
+          404: { description: 'المستخدم غير موجود' },
         },
       },
     },
@@ -978,6 +1047,86 @@ const swaggerDocument = {
         },
       },
     },
+    '/api/sales/payments': {
+      post: {
+        tags: ['Sales'],
+        summary: 'تسجيل دفعة / قسط بإدخال رقم الفاتورة يدوياً',
+        description: 'يسمح بإدخال رقم الفاتورة (invoice_number مثل A116) يدوياً في جسم الطلب مع رقم الوصل اليدوي (receipt_number) وقيمة الدفعة، ويقوم بتسجيل الدفعة في جدول payments وتحديث رصيد وحالة الفاتورة تلقائياً.',
+        security: [
+          {
+            bearerAuth: [],
+            deviceIdAuth: [],
+          },
+        ],
+        parameters: [
+          {
+            name: 'x-device-id',
+            in: 'header',
+            required: false,
+            description: 'بصمة الجهاز (إلزامية لغير الأدمن، وغير مطلوبة للأدمن)',
+            schema: {
+              type: 'string',
+              example: 'device-unique-fingerprint-123',
+            },
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['invoice_number', 'amount', 'receipt_number'],
+                properties: {
+                  invoice_number: {
+                    type: 'string',
+                    description: 'رقم الفاتورة (يُدخل يدوياً مثل A116)',
+                    example: 'A116',
+                  },
+                  amount: {
+                    type: 'number',
+                    description: 'قيمة الدفعة أو القسط المسدد',
+                    example: 1000,
+                  },
+                  receipt_number: {
+                    type: 'string',
+                    description: 'رقم الوصل (يُدخل يدوياً من الدفتر)',
+                    example: '24069',
+                  },
+                  payment_date: {
+                    type: 'string',
+                    format: 'date',
+                    description: 'تاريخ السداد (YYYY-MM-DD)، الافتراضي تاريخ اليوم',
+                    example: '2026-12-01',
+                  },
+                  payment_method: {
+                    type: 'string',
+                    enum: ['كاش', 'فودافون كاش'],
+                    default: 'كاش',
+                    description: 'طريقة الدفع (كاش أو فودافون كاش)',
+                    example: 'كاش',
+                  },
+                  collection_branch_id: {
+                    type: 'integer',
+                    description: 'معرف فرع التحصيل (يُحدد تلقائياً من فرع الموظف، أو يمرره الأدمن/المحاسب)',
+                    example: 2,
+                  },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          201: {
+            description: 'تم تسجيل الدفعة وتحديث الرصيد وحالة الفاتورة بنجاح',
+          },
+          400: { description: 'رقم الفاتورة أو رقم الوصل أو قيمة الدفعة غير صالح' },
+          401: { description: 'غير مصرح بالدخول' },
+          403: { description: 'غير مصرح بتسجيل دفعة على فاتورة تخص فرع آخر أو الجهاز غير مطابق' },
+          404: { description: 'الفاتورة المحددة غير موجودة' },
+        },
+      },
+    },
     '/api/sales/{id}/payments': {
       post: {
         tags: ['Sales'],
@@ -1017,12 +1166,17 @@ const swaggerDocument = {
             'application/json': {
               schema: {
                 type: 'object',
-                required: ['amount'],
+                required: ['amount', 'receipt_number'],
                 properties: {
                   amount: {
                     type: 'number',
                     description: 'قيمة الدفعة أو القسط المسدد',
                     example: 1000,
+                  },
+                  receipt_number: {
+                    type: 'string',
+                    description: 'رقم الوصل (يُدخل يدوياً من الدفتر)',
+                    example: '24069',
                   },
                   payment_date: {
                     type: 'string',
@@ -1058,6 +1212,7 @@ const swaggerDocument = {
                   data: {
                     payment: {
                       id: 99,
+                      receipt_number: '24069',
                       sale_id: 50,
                       amount: '1000.00',
                       payment_month: '2026-12-01',
@@ -1211,7 +1366,7 @@ const swaggerDocument = {
                   payments: [
                     {
                       id: 99,
-                      receipt_number: 99,
+                      receipt_number: '24069',
                       sale_id: 50,
                       invoice_number: 'A116',
                       item_details: 'ثلاجة شارب 16 قدم',
@@ -1658,8 +1813,8 @@ const swaggerDocument = {
           success: { type: 'boolean', example: true },
           data: {
             type: 'object',
-            description: 'كل أعمدة الفاتورة مع الفرع والعميل والعنوان والضامنين والدفعات والملاحظات والأرصدة. guarantor هو أول عنصر في guarantors أو null.',
-            required: ['id', 'invoice_number', 'guarantors', 'guarantor', 'payments', 'notes'],
+            description: 'كل أعمدة الفاتورة مع الفرع والعميل والعنوان والضامنين والدفعات (بما فيها رقم الوصل receipt_number) وأرقام الإيصالات المجمعة والملاحظات والأرصدة. guarantor هو أول عنصر في guarantors أو null.',
+            required: ['id', 'invoice_number', 'guarantors', 'guarantor', 'payments', 'receipt_numbers', 'notes'],
             properties: {
               id: { $ref: '#/components/schemas/DatabaseNumber' },
               invoice_number: { type: 'string' },
@@ -1685,7 +1840,31 @@ const swaggerDocument = {
               address: { type: 'object', nullable: true },
               guarantors: { type: 'array', items: { type: 'object' } },
               guarantor: { type: 'object', nullable: true },
-              payments: { type: 'array', items: { type: 'object' } },
+              payments: {
+                type: 'array',
+                description: 'قائمة الدفعات المسجلة على الفاتورة شاملة رقم الوصل لكل دفعة',
+                items: {
+                  type: 'object',
+                  properties: {
+                    id: { $ref: '#/components/schemas/DatabaseNumber' },
+                    receipt_number: { type: 'string', nullable: true, description: 'رقم الوصل اليدوي المسجل عند دفع القسط', example: '24069' },
+                    sale_id: { $ref: '#/components/schemas/DatabaseNumber' },
+                    amount: { $ref: '#/components/schemas/DatabaseNumber' },
+                    payment_month: { type: 'string', format: 'date' },
+                    payment_date: { type: 'string', format: 'date' },
+                    payment_method: { type: 'string', enum: ['كاش', 'فودافون كاش'] },
+                    collection_branch_id: { $ref: '#/components/schemas/DatabaseNumber' },
+                    collection_branch_name: { type: 'string', nullable: true },
+                    notes: { type: 'string', nullable: true },
+                    created_at: { type: 'string', format: 'date-time' },
+                  },
+                },
+              },
+              receipt_numbers: {
+                type: 'array',
+                description: 'جميع أرقام الإيصالات/الفواتير المدفوعة بها الأقساط على هذه الفاتورة',
+                items: { type: 'string', example: '24069' },
+              },
               notes: { type: 'array', items: { type: 'object' } },
               total_paid: { $ref: '#/components/schemas/DatabaseNumber' },
               required_installments_total: { $ref: '#/components/schemas/DatabaseNumber' },

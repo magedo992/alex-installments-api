@@ -139,9 +139,10 @@ test('workflow: admin registers employee -> customer -> invoice -> partial colle
 
   const first = (await request('/sales/FLOW-001/payments', {
     method: 'POST', headers,
-    body: { amount: 1000, payment_date: PAYMENT_DATE, payment_method: 'كاش', collection_branch_id: 2 },
+    body: { amount: 1000, receipt_number: 'R-1001', payment_date: PAYMENT_DATE, payment_method: 'كاش', collection_branch_id: 2 },
   }, 201)).data;
   assert.equal(first.payment.sale_id, sale.id);
+  assert.equal(first.payment.receipt_number, 'R-1001');
   assert.equal(first.payment.payment_month, '2026-11-01');
   assert.equal(first.payment.collection_branch_id, 1, 'employee cannot redirect collection to another branch');
   assert.equal(first.summary.total_paid, 1000);
@@ -162,7 +163,7 @@ test('workflow: admin registers employee -> customer -> invoice -> partial colle
 
   const final = (await request(`/sales/${sale.id}/payments`, {
     method: 'POST', headers,
-    body: { amount: 1800, payment_date: PAYMENT_DATE, payment_method: 'فودافون_كاش' },
+    body: { amount: 1800, receipt_number: 'R-1002', payment_date: PAYMENT_DATE, payment_method: 'فودافون_كاش' },
   }, 201)).data;
   assert.equal(final.payment.payment_method, 'فودافون كاش');
   assert.equal(final.summary.total_paid, 2800);
@@ -205,7 +206,7 @@ test('workflow: authentication, device binding, validation and branch boundaries
   await request(`/sales/${sale.id}`, { headers: outsider }, 404);
   assert.equal((await request('/sales', { headers: outsider })).pagination.total, 0);
   for (const [suffix, body] of [
-    ['payments', { amount: 500, payment_date: PAYMENT_DATE }],
+    ['payments', { amount: 500, receipt_number: 'R-999', payment_date: PAYMENT_DATE }],
     ['notes', { content: 'محاولة فرع آخر' }],
   ]) {
     await request(`/sales/${sale.id}/${suffix}`, { method: 'POST', headers: outsider, body }, 403);
@@ -230,7 +231,7 @@ test('workflow: failed nested insert rolls back customer counter, sale and guara
   const sale = (await request('/sales', { method: 'POST', headers, body: saleInput(customer.id) }, 201)).data;
   before = pool.snapshot();
   pool.failNext('INSERT INTO payments');
-  await request(`/sales/${sale.id}/payments`, { method: 'POST', headers, body: { amount: 500 } }, 500);
+  await request(`/sales/${sale.id}/payments`, { method: 'POST', headers, body: { amount: 500, receipt_number: 'R-FAIL' } }, 500);
   assert.deepEqual(pool.snapshot(), before, 'failed collection cannot change balance or invoice status');
   assert.equal(pool.inTransaction(), false);
 });

@@ -10,7 +10,7 @@ node_modules/
 outputs/
 docs/
 .gitignore
-PROJECT_STATUS.md
+PROJECT_STATUS.m
 AGENTS.md
 *.md
 !README.md

@@ -6,9 +6,59 @@ const { registrationInput } = require('../src/auth/domain/input');
 const { createJwtTokens } = require('../src/auth/infrastructure/credentials');
 const { createAuthRoutes } = require('../src/routes/auth.route');
 const { createProtect } = require('../src/middlewares/auth.middleware');
+const { createPostgresUsers } = require('../src/auth/infrastructure/postgres-users');
 
 const input = { username: 'Tester', email: 'tester@example.com', password: 'Secret1234' };
 const id = 'a0000000-0000-4000-8000-000000000001';
+
+test('clearing a user device binding also clears the active session token', async () => {
+  let query;
+  const users = createPostgresUsers({
+    async query(sql, values) {
+      query = { sql, values };
+      return { rows: [{ id, username: 'Tester', email: 'tester@example.com', role: 'employee', arabicName: null, branchId: 1 }] };
+    },
+  });
+  await users.updateUser(id, { deviceId: null });
+  assert.match(query.sql, /device_id = \$1/);
+  assert.match(query.sql, /token = NULL/);
+  assert.deepEqual(query.values, [null, id]);
+});
+
+test('database user deletion preserves the last-admin guard and uses a transaction', async () => {
+  let mode = 'last-admin';
+  let rolledBack = false;
+  const client = {
+    async query(sql) {
+      if (sql === 'BEGIN') return { rows: [] };
+      if (sql === 'COMMIT') return { rows: [] };
+      if (sql === 'ROLLBACK') { rolledBack = true; return { rows: [] }; }
+      if (sql.includes('pg_advisory_xact_lock')) return { rows: [] };
+      if (sql.includes('SELECT role')) return { rows: [{ role: 'admin' }] };
+      if (sql.includes('COUNT(*)')) return { rows: [{ count: 1 }] };
+      if (sql.includes('DELETE')) return { rows: [{ id }] };
+      throw new Error(`Unexpected query in delete test: ${sql}`);
+    },
+    release() {},
+  };
+  const users = createPostgresUsers({ connect: async () => client });
+  await assert.rejects(users.deleteUser(id), { code: 'LAST_ADMIN' });
+  assert.equal(rolledBack, true);
+
+  mode = 'delete';
+  const deleteClient = {
+    async query(sql) {
+      if (sql === 'BEGIN' || sql === 'COMMIT' || sql.includes('pg_advisory_xact_lock')) return { rows: [] };
+      if (sql.includes('SELECT role')) return { rows: [{ role: 'employee' }] };
+      if (sql.includes('DELETE')) return { rows: [{ id }] };
+      throw new Error(`Unexpected query in delete success test: ${sql}`);
+    },
+    release() {},
+  };
+  const deleteUsers = createPostgresUsers({ connect: async () => deleteClient });
+  assert.deepEqual(await deleteUsers.deleteUser(id), { id });
+  assert.equal(mode, 'delete');
+});
 
 function fixture(initialUsers = [], initialBranches = [1, 2]) {
   const usersMap = new Map();
@@ -49,6 +99,62 @@ function fixture(initialUsers = [], initialBranches = [1, 2]) {
         }
       }
       return undefined;
+    },
+    async findById(userId) {
+      const u = usersMap.get(userId);
+      return u ? {
+        id: u.id,
+        username: u.username,
+        email: u.email,
+        role: u.role,
+        arabicName: u.arabicName ?? u.arabic_name ?? null,
+        branchId: u.branchId ?? u.branch_id ?? null,
+      } : undefined;
+    },
+    async updateUser(userId, changes) {
+      const u = usersMap.get(userId);
+      if (!u) return undefined;
+      Object.assign(u, changes);
+      if (Object.hasOwn(changes, 'branchId')) {
+        u.branchId = changes.branchId;
+        u.branch_id = changes.branchId;
+      }
+      if (Object.hasOwn(changes, 'deviceId')) {
+        u.device_id = changes.deviceId;
+        u.deviceId = changes.deviceId;
+        if (changes.deviceId === null) u.token = null;
+      }
+      return {
+        id: u.id,
+        username: u.username,
+        email: u.email,
+        role: u.role,
+        arabicName: u.arabicName ?? u.arabic_name ?? null,
+        branchId: u.branchId ?? u.branch_id ?? null,
+      };
+    },
+    async updateArabicName(userId, arabicName) {
+      const u = usersMap.get(userId);
+      if (!u) return undefined;
+      u.arabicName = arabicName;
+      u.arabic_name = arabicName;
+      return {
+        id: u.id,
+        username: u.username,
+        email: u.email,
+        role: u.role,
+        arabicName,
+        branchId: u.branchId ?? u.branch_id ?? null,
+      };
+    },
+    async countAdmins() {
+      return [...usersMap.values()].filter((u) => u.role === 'admin').length;
+    },
+    async deleteUser(userId) {
+      const u = usersMap.get(userId);
+      if (!u) return undefined;
+      usersMap.delete(userId);
+      return { id: u.id };
     },
     async replaceToken(userId, previousToken, token, deviceId) {
       const u = usersMap.get(userId);
@@ -187,6 +293,121 @@ test('HTTP registration reads only the header; login and protected routes requir
 
   assert.equal((await fetch(`${base}/api/profile`, { headers: { Authorization: `Bearer ${token}` } })).status, 401);
   assert.equal((await fetch(`${base}/api/profile`, { headers: { Authorization: `Bearer ${token}`, 'x-device-id': 'employee-device-1' } })).status, 200);
+});
+
+test('admin can edit user details and Arabic name through separate protected endpoints', async (t) => {
+  const adminId = 'a0000000-0000-4000-8000-000000000099';
+  const targetId = 'a0000000-0000-4000-8000-000000000008';
+  const targetDevice = 'target-device';
+  const { auth, tokens, usersMap } = fixture([
+    { id: adminId, username: 'Admin', email: 'admin@example.com', role: 'admin' },
+    { id: targetId, username: 'OldUser', email: 'old@example.com', role: 'employee', branchId: 1, deviceId: targetDevice },
+  ]);
+  const adminToken = tokens.issue({ id: adminId, role: 'admin' });
+  const targetToken = tokens.issue({ id: targetId, username: 'OldUser', role: 'employee', deviceId: targetDevice });
+  usersMap.get(adminId).token = adminToken;
+  usersMap.get(targetId).token = targetToken;
+
+  const app = express();
+  app.use('/api/auth', createAuthRoutes(auth));
+  app.get('/api/profile', createProtect(auth), (req, res) => res.json({ user: req.user }));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise((resolve) => server.once('listening', resolve));
+  t.after(() => new Promise((resolve, reject) => server.close((e) => e ? reject(e) : resolve())));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const adminHeaders = { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` };
+
+  const details = await fetch(`${base}/api/auth/users/${targetId}`, {
+    method: 'PATCH',
+    headers: adminHeaders,
+    body: JSON.stringify({ username: 'UpdatedUser', email: 'updated@example.com', branch_id: 2 }),
+  });
+  assert.equal(details.status, 200);
+  const detailsBody = await details.json();
+  assert.equal(detailsBody.user.username, 'UpdatedUser');
+  assert.equal(detailsBody.user.email, 'updated@example.com');
+  assert.equal(detailsBody.user.branch_id, 2);
+
+  const name = await fetch(`${base}/api/auth/users/${targetId}/arabic-name`, {
+    method: 'PATCH',
+    headers: adminHeaders,
+    body: JSON.stringify({ arabic_name: 'أحمد محمود' }),
+  });
+  assert.equal(name.status, 200);
+  assert.equal((await name.json()).user.arabic_name, 'أحمد محمود');
+
+  const profile = await fetch(`${base}/api/profile`, {
+    headers: { Authorization: `Bearer ${targetToken}`, 'x-device-id': targetDevice },
+  });
+  assert.equal(profile.status, 200);
+  const profileUser = (await profile.json()).user;
+  assert.equal(profileUser.username, 'UpdatedUser');
+  assert.equal(profileUser.email, 'updated@example.com');
+  assert.equal(profileUser.arabic_name, 'أحمد محمود');
+
+  const clearedName = await fetch(`${base}/api/auth/users/${targetId}/arabic-name`, {
+    method: 'PATCH',
+    headers: adminHeaders,
+    body: JSON.stringify({ arabic_name: null }),
+  });
+  assert.equal(clearedName.status, 200);
+  const clearedProfile = await fetch(`${base}/api/profile`, {
+    headers: { Authorization: `Bearer ${targetToken}`, 'x-device-id': targetDevice },
+  });
+  assert.equal((await clearedProfile.json()).user.arabic_name, null);
+
+  const forbidden = await fetch(`${base}/api/auth/users/${targetId}/arabic-name`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${targetToken}`, 'x-device-id': targetDevice },
+    body: JSON.stringify({ arabic_name: 'اسم غير مصرح' }),
+  });
+  assert.equal(forbidden.status, 403);
+
+  const resetDevice = await fetch(`${base}/api/auth/users/${targetId}`, {
+    method: 'PATCH',
+    headers: adminHeaders,
+    body: JSON.stringify({ device_id: null }),
+  });
+  assert.equal(resetDevice.status, 200);
+  assert.equal(usersMap.get(targetId).token, null);
+
+  const deleted = await fetch(`${base}/api/auth/users/${targetId}`, {
+    method: 'DELETE',
+    headers: adminHeaders,
+  });
+  assert.equal(deleted.status, 200);
+  assert.equal(usersMap.has(targetId), false);
+  const deletedProfile = await fetch(`${base}/api/profile`, {
+    headers: { Authorization: `Bearer ${targetToken}`, 'x-device-id': targetDevice },
+  });
+  assert.equal(deletedProfile.status, 401);
+
+  const missingDelete = await fetch(`${base}/api/auth/users/${targetId}`, {
+    method: 'DELETE',
+    headers: adminHeaders,
+  });
+  assert.equal(missingDelete.status, 404);
+});
+
+test('admin deletion protects the current account and the last admin account', async (t) => {
+  const adminId = 'a0000000-0000-4000-8000-000000000099';
+  const { auth, tokens, usersMap } = fixture([
+    { id: adminId, username: 'Admin', email: 'admin@example.com', role: 'admin' },
+  ]);
+  const adminToken = tokens.issue({ id: adminId, role: 'admin' });
+  usersMap.get(adminId).token = adminToken;
+  const app = express();
+  app.use('/api/auth', createAuthRoutes(auth));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise((resolve) => server.once('listening', resolve));
+  t.after(() => new Promise((resolve, reject) => server.close((e) => e ? reject(e) : resolve())));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const response = await fetch(`${base}/api/auth/users/${adminId}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${adminToken}` },
+  });
+  assert.equal(response.status, 400);
+  assert.equal(usersMap.has(adminId), true);
 });
 
 test('registration lockdown: anonymous register -> 401', async (t) => {
