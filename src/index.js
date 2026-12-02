@@ -29,6 +29,7 @@ app.use(cors({
   origin: process.env.ALLOWED_ORIGINS ? process.env.ALLOWED_ORIGINS.split(',') : '*',
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
   allowedHeaders: ['Content-Type', 'Authorization', 'x-device-id'],
+  exposedHeaders: ['Content-Disposition', 'X-Export-Snapshot', 'X-Export-Customers', 'X-Export-Sales', 'X-Export-Payments', 'X-Export-Notice', 'Retry-After'],
 }));
 
 const skipInTest = () => process.env.NODE_ENV === 'test';

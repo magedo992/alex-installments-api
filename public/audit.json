@@ -1,0 +1,264 @@
+{
+  "profile": {
+    "rootPath": "C:\\Users\\ahmed\\OneDrive\\Desktop\\alex-project",
+    "conflicts": [],
+    "unresolved": [],
+    "detectedAt": "2026-12-01T04:37:15.676Z",
+    "ecosystem": {
+      "value": "Node.js",
+      "confidence": "HIGH",
+      "evidence": [
+        {
+          "source": "package.json",
+          "kind": "CONFIG_FILE",
+          "detail": "package.json found - Node.js ecosystem",
+          "strength": "STRONG"
+        }
+      ]
+    },
+    "language": {
+      "value": "JavaScript",
+      "confidence": "MEDIUM",
+      "evidence": [
+        {
+          "source": "package.json",
+          "kind": "CONFIG_FILE",
+          "detail": "package.json without TypeScript evidence",
+          "strength": "SUPPORTING"
+        }
+      ]
+    },
+    "packageManager": {
+      "value": "npm",
+      "confidence": "HIGH",
+      "evidence": [
+        {
+          "source": "package-lock.json",
+          "kind": "LOCKFILE",
+          "detail": "package-lock.json detected",
+          "strength": "STRONG"
+        }
+      ],
+      "installedVersion": "1.0.0"
+    },
+    "framework": {
+      "value": "Express",
+      "declaredVersion": "^5.3.0",
+      "confidence": "HIGH",
+      "evidence": [
+        {
+          "source": "package.json",
+          "kind": "DEPENDENCY",
+          "detail": "express: ^5.3.0",
+          "strength": "STRONG"
+        }
+      ],
+      "installedVersion": "5.3.0"
+    },
+    "swagger": {
+      "value": true,
+      "confidence": "HIGH",
+      "evidence": [
+        {
+          "source": "package.json",
+          "kind": "DEPENDENCY",
+          "detail": "swagger-ui-express: ^5.0.1",
+          "strength": "STRONG"
+        }
+      ],
+      "declaredVersion": "5.0.1",
+      "installedVersion": "5.0.1"
+    },
+    "scripts": {
+      "start": "node src/index.js",
+      "start:dev": "nodemon src/index.js",
+      "test:db": "node src/config/verify-db.js",
+      "test": "node --test",
+      "test:workflow": "node --test test/workflow.test.js",
+      "test:db:workflow": "node scripts/check-pipeline-db.js",
+      "test:http": "node scripts/check-pipeline-http.js",
+      "test:pipeline": "node scripts/run-pipeline.js",
+      "build": "node scripts/build.js",
+      "db:migrate": "node scripts/migrate.js",
+      "keep-alive": "node scripts/ping-server.js"
+    },
+    "scriptsDetected": {
+      "dev": {
+        "value": false,
+        "confidence": "HIGH",
+        "evidence": [
+          {
+            "source": "package.json",
+            "kind": "CONFIG_FILE",
+            "detail": "scripts.dev missing",
+            "strength": "SUPPORTING"
+          }
+        ]
+      },
+      "build": {
+        "value": true,
+        "confidence": "HIGH",
+        "evidence": [
+          {
+            "source": "package.json",
+            "kind": "CONFIG_FILE",
+            "detail": "scripts.build: node scripts/build.js",
+            "strength": "STRONG"
+          }
+        ]
+      },
+      "start": {
+        "value": true,
+        "confidence": "HIGH",
+        "evidence": [
+          {
+            "source": "package.json",
+            "kind": "CONFIG_FILE",
+            "detail": "scripts.start: node src/index.js",
+            "strength": "STRONG"
+          }
+        ]
+      },
+      "test": {
+        "value": true,
+        "confidence": "HIGH",
+        "evidence": [
+          {
+            "source": "package.json",
+            "kind": "CONFIG_FILE",
+            "detail": "scripts.test: node --test",
+            "strength": "STRONG"
+          }
+        ]
+      },
+      "lint": {
+        "value": false,
+        "confidence": "HIGH",
+        "evidence": [
+          {
+            "source": "package.json",
+            "kind": "CONFIG_FILE",
+            "detail": "scripts.lint missing",
+            "strength": "SUPPORTING"
+          }
+        ]
+      }
+    },
+    "entryPoint": {
+      "build": "src/index.js",
+      "evidence": [
+        {
+          "source": "package.json",
+          "kind": "CONFIG_FILE",
+          "detail": "main/module: src/index.js",
+          "strength": "STRONG"
+        }
+      ]
+    },
+    "structure": {
+      "src": true,
+      "controllers": false,
+      "services": false,
+      "routes": true,
+      "middlewares": true,
+      "prisma": false,
+      "hasEnv": true,
+      "utils": false,
+      "tests": false,
+      "hasDockerfile": false,
+      "hasEnvExample": false,
+      "hasCI": false
+    },
+    "databases": [
+      {
+        "value": "PostgreSQL",
+        "confidence": "HIGH",
+        "evidence": [
+          {
+            "source": "package.json",
+            "kind": "DEPENDENCY",
+            "detail": "pg@^8.23.1",
+            "strength": "STRONG"
+          }
+        ]
+      }
+    ],
+    "database": {
+      "value": "PostgreSQL",
+      "confidence": "HIGH",
+      "evidence": [
+        {
+          "source": "package.json",
+          "kind": "DEPENDENCY",
+          "detail": "pg@^8.23.1",
+          "strength": "STRONG"
+        }
+      ]
+    }
+  },
+  "findings": [
+    {
+      "id": "DB-SEC-002",
+      "source": "query-analyzer",
+      "severity": "CRITICAL",
+      "category": "DATABASE",
+      "title": "Potential SQL Injection via string concatenation",
+      "message": "Raw SQL query built with string interpolation using user input",
+      "file": "src/auth/infrastructure/postgres-users.js",
+      "line": 85,
+      "evidence": "pool.query(\n        `UPDATE public.users SET ${setters.join(', ')} WHERE id = $${values.length} RETURNING id, username, email, role, arabic_name AS \"arabicName\", branch_id AS \"branchId\"`,\n        valu",
+      "recommendation": "Use parameterized queries with placeholders (?, $1) and pass values separately"
+    },
+    {
+      "id": "DB-SEC-002",
+      "source": "query-analyzer",
+      "severity": "CRITICAL",
+      "category": "DATABASE",
+      "title": "Potential SQL Injection via string concatenation",
+      "message": "Raw SQL query built with string interpolation using user input",
+      "file": "src/service/sales/sale-core.service.js",
+      "line": 40,
+      "evidence": "pool.query(`\n      SELECT\n        s.*,\n        (\n          SELECT json_build_object('id', b.id, 'name', b.name)\n          FROM branches b WHERE b.id = s.branch_id\n        ) AS branch,\n        (\n      ",
+      "recommendation": "Use parameterized queries with placeholders (?, $1) and pass values separately"
+    },
+    {
+      "id": "DB-ENV-001",
+      "source": "database-analyzer",
+      "severity": "HIGH",
+      "category": "DATABASE",
+      "title": ".env file present without corresponding .env.example",
+      "message": "Database environment variables lack repository documentation",
+      "recommendation": "Provide .env.example with dummy connection strings"
+    },
+    {
+      "id": "SEC-ENV-003",
+      "source": "security-analyzer",
+      "severity": "MEDIUM",
+      "category": "SECURITY",
+      "title": ".env without .env.example",
+      "message": "Env vars not documented",
+      "recommendation": "Create .env.example with dummy keys"
+    },
+    {
+      "id": "SEC-HDR-001",
+      "source": "security-analyzer",
+      "severity": "MEDIUM",
+      "category": "SECURITY",
+      "title": "Missing Security Headers Middleware (Helmet)",
+      "message": "Helmet middleware not detected in entry files",
+      "evidence": "Checked: index.js",
+      "recommendation": "Install helmet and add app.use(helmet())"
+    },
+    {
+      "id": "ARCH-002",
+      "source": "architecture-analyzer",
+      "severity": "LOW",
+      "category": "ARCHITECTURE",
+      "title": "Missing lint script",
+      "message": "No lint script detected in package.json",
+      "recommendation": "Add ESLint or Biome with \"lint\" script"
+    }
+  ],
+  "generatedAt": "2026-12-01T04:37:16.025Z",
+  "dashboardUrl": "http://localhost:3000"
+}

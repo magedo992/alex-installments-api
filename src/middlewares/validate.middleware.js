@@ -211,6 +211,10 @@ const recordPaymentByInvoiceSchema = recordPaymentSchema.extend({
   ),
 });
 
+const exportWorkbookSchema = z.object({
+  branch_id: z.coerce.number().int().positive().max(2147483647).optional(),
+}).strict();
+
 const dailySummarySchema = z.object({
   date: z.string().regex(dateRegex, 'صيغة التاريخ يجب أن تكون YYYY-MM-DD').optional(),
   branch_id: z.coerce.number().int().positive().optional(),
@@ -288,4 +292,5 @@ module.exports = {
   overdueSalesSchema,
   followUpSalesSchema,
   addNoteSchema,
+  exportWorkbookSchema,
 };

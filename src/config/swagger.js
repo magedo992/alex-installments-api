@@ -86,6 +86,31 @@ const swaggerDocument = {
     },
   ],
   paths: {
+    '/api/sales/export': {
+      get: {
+        tags: ['Sales'],
+        summary: 'تحميل شيت Excel كامل بنفس قالب التحصيل الأصلي',
+        description: 'للأدمن والمحاسب فقط. يصدر لقطة قراءة فقط من العملاء والفواتير والدفعات وأرقام الإيصالات. يتقيد المستخدم المرتبط بفرع بفرعه؛ وبدون فرع يصدر الجميع أو branch_id المطلوب. يحتفظ بصفحات القالب الثلاث ويضيف العملاء وتفاصيل الأقساط. الحقول القديمة غير الموجودة بالقاعدة تترك فارغة. تجهيز متدرج في عملية منفصلة ومراقبة RSS ومنع التصدير المتزامن؛ الحماية ليست سقف RAM يفرضه نظام التشغيل.',
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { name: 'x-device-id', in: 'header', required: false, description: 'إلزامي لغير الأدمن', schema: { type: 'string' } },
+          { name: 'branch_id', in: 'query', required: false, schema: { type: 'integer', minimum: 1, maximum: 2147483647 } },
+        ],
+        responses: {
+          200: { description: 'ملف XLSM كامل قابل للتنزيل؛ X-Export-Customers وX-Export-Sales وX-Export-Payments تعرض الأعداد وX-Export-Snapshot وقت اللقطة.',
+            headers: { 'Content-Disposition': { schema: { type: 'string' } } },
+            content: { 'application/vnd.ms-excel.sheet.macroEnabled.12': { schema: { type: 'string', format: 'binary' } } } },
+          400: { description: 'معاملات غير صالحة؛ branch_id فقط مسموح' },
+          401: { description: 'يلزم تسجيل الدخول وبصمة الجهاز المطلوبة' },
+          403: { description: 'دور المستخدم لا يسمح بالتصدير' },
+          413: { description: 'الملف تجاوز الحد المسموح؛ لم يتم اختصار البيانات' },
+          422: { description: 'البيانات تتجاوز حدود Excel؛ لم يتم اختصار البيانات' },
+          429: { description: 'يوجد تصدير جار؛ أعد المحاولة بعد Retry-After' },
+          503: { description: 'الذاكرة مشغولة أو توقف العامل لحماية موارد الخادم' },
+          504: { description: 'انتهت مهلة التصدير أو الاستعلام' },
+        },
+      },
+    },
     '/': {
       get: {
         tags: ['General'],

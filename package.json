@@ -9,6 +9,8 @@
     "test:db": "node src/config/verify-db.js",
     "test": "node --test",
     "test:workflow": "node --test test/workflow.test.js",
+    "test:export": "node --test test/sale-export.test.js",
+    "benchmark:export": "node scripts/benchmark-export.js",
     "test:db:workflow": "node scripts/check-pipeline-db.js",
     "test:http": "node scripts/check-pipeline-http.js",
     "test:pipeline": "node scripts/run-pipeline.js",
